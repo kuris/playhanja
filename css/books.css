@@ -4,7 +4,7 @@
   min-height: 75vh;
 }
 .books-inner {
-  max-width: 1000px;
+  max-width: 1150px;
   padding-top: clamp(40px, 7vw, 82px);
   padding-bottom: clamp(56px, 8vw, 96px);
 }
@@ -36,6 +36,7 @@
 }
 .book-art-prince { background: #e4ede8; }
 .book-art-oz { background: #eee3ca; }
+.book-art-pinocchio { background: #e4e6d5; }
 .book-art img {
   display: block;
   width: min(67%, 200px);
@@ -67,6 +68,9 @@
 .book-download { color: #16473a; background: #fffdf7; border: 1px solid #6e887a; }
 .book-download:hover { background: #e9f0e9; }
 .book-actions a:focus-visible { outline: 3px solid #205b4b; outline-offset: 3px; }
+@media (min-width: 960px) {
+  .books-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 @media (max-width: 600px) {
   .books-grid { grid-template-columns: minmax(0, 1fr); }
   .books-intro br { display: none; }
