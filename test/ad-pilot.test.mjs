@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict';
+import {readFileSync,readdirSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import {test} from 'node:test';
+import {accountProof,createHandler} from '../server/ad-pilot.mjs';
+
+const at=1800000000000, email='test-user@example.test', uid='confirmed-google-account';
+const secret='fixture-value-not-production-123456789-fixture-value';
+const until=at+3600000;
+const env={VERCEL_ENV:'production',HANJA_ADPILOT_SECRET:secret,HANJA_ADPILOT_ACCOUNT_PROOF:accountProof(secret,uid,email),
+  HANJA_ADPILOT_UNTIL:new Date(until).toISOString()};
+const token='Bearer valid.token.for.test';
+const owner={id:uid,email,email_confirmed_at:'confirmed',identities:[{provider:'google'}]};
+async function probe({u=owner,host='hanja.chatgpts.kr',method='GET',auth=token,config=env,now=at,upstreamCode=200}={}) {
+  let calls=0;
+  const out={heads:{},setHeader(k,v){this.heads[k]=v},end(s){this.body=JSON.parse(s)}};
+  await createHandler({env:config,now:()=>now,request:async(url,options)=>{
+    calls++; assert.match(url,/^https:\/\/[^/]+\.supabase\.co\/auth\/v1\/user$/);
+    assert.equal(options.headers.Authorization,auth);
+    return new Response(JSON.stringify(u),{status:upstreamCode});
+  }})({method,headers:{host,authorization:auth}},out);
+  return {...out,calls};
+}
+test('confirmed Google pilot account gets only a no-store ad flag',async()=>{
+  const x=await probe();
+  assert.deepEqual(x.body,{adFree:true,validUntil:until});
+  assert.equal(x.calls,1);
+  assert.equal(x.heads['Cache-Control'],'private, no-store');
+  assert.equal(x.heads['Set-Cookie'],undefined);
+});
+test('anonymous, other accounts, wrong email, wrong provider and stale login remain free',async()=>{
+  for (const variant of [{auth:''},{u:{...owner,id:'somebody-else'}},{u:{...owner,email:'changed@example.test'}},
+    {u:{...owner,identities:[]}},{u:{...owner,email_confirmed_at:null}},{upstreamCode:401},{upstreamCode:503}]) {
+    assert.deepEqual((await probe(variant)).body,{adFree:false});
+  }
+});
+test('the flag is off outside production, for expired pilots and for writes',async()=>{
+  for (const variant of [{config:{...env,VERCEL_ENV:'preview'}},{now:until},{host:'other.example.test'},{method:'POST'}]) {
+    const x=await probe(variant);
+    assert.equal(x.calls,0);
+    assert.deepEqual(x.body,{adFree:false});
+  }
+});
+test('all previous ad pages use one loader and the legacy Google controls are preserved',()=>{
+  const pages=readdirSync('.').filter(x=>x.endsWith('.html'));
+  assert.equal(pages.filter(x=>readFileSync(x,'utf8').includes('/js/ad-pilot.js?v=1')).length,16);
+  for(const p of pages) assert.doesNotMatch(readFileSync(p,'utf8'),/src="https:\/\/pagead2\.googlesyndication\.com/);
+});
+async function run({session=null,adFree=false,host='hanja.chatgpts.kr',seenBefore=false}={}) {
+  const root={dataset:{}}, nodes=[], scripts=[], events=[], browser={adsbygoogle:undefined,
+    sb:{auth:{getSession:async()=>({data:{session}}),onAuthStateChange:cb=>events.push(cb)}}};
+  let calls=0;
+  runInNewContext(readFileSync('js/ad-pilot.js','utf8'),{
+    window:browser, location:{hostname:host},
+    fetch:async()=>{calls++;return {ok:true,json:async()=>({adFree,validUntil:Date.now()+3600000})}},
+    document:{readyState:'complete',documentElement:root,body:{prepend:n=>nodes.push(n),appendChild:n=>nodes.push(n)},
+      querySelector:s=>s.startsWith('script')?scripts[0]:null,head:{appendChild:s=>scripts.push(s)},
+      createElement:()=>({dataset:{},setAttribute(){}})},
+    localStorage:{getItem:()=>seenBefore?'1':null,setItem(){}},sessionStorage:{removeItem(){}},
+    requestAnimationFrame:fn=>fn(),AbortSignal,setTimeout:()=>42,clearTimeout
+  });
+  await new Promise(resolve=>setImmediate(resolve));
+  return {root,nodes,scripts,calls,ads:browser.adsbygoogle};
+}
+test('verified account receives zero ad requests and a one-time toast',async()=>{
+  const session={access_token:'valid.token',user:{id:uid}};
+  const x=await run({session,adFree:true});
+  assert.equal(x.scripts.length,0);
+  assert.equal(x.root.dataset.hanjaAds,'ad-free');
+  assert.deepEqual(x.nodes.map(n=>n.textContent),['광고 없음','광고 없이 이용할 수 있어요.']);
+  const y=await run({session,adFree:true,seenBefore:true});
+  assert.deepEqual(y.nodes.map(n=>n.textContent),['광고 없음']);
+});
+test('anonymous and other accounts retain the child-directed and non-personalized settings',async()=>{
+  const anonymous=await run();
+  assert.equal(anonymous.calls,0);
+  assert.match(anonymous.scripts[0].src,/tfat=1/);
+  assert.equal(anonymous.ads.requestNonPersonalizedAds,1);
+  const other=await run({session:{access_token:'valid.other',user:{id:'other'}}});
+  assert.equal(other.calls,1);
+  assert.equal(other.scripts.length,1);
+  assert.equal(other.nodes.length,0);
+  const preview=await run({host:'preview.example.test'});
+  assert.equal(preview.scripts.length,0);
+});
