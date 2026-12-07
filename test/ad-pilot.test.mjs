@@ -43,7 +43,7 @@ test('the flag is off outside production, for expired pilots and for writes',asy
 });
 test('all previous ad pages use one loader and the legacy Google controls are preserved',()=>{
   const pages=readdirSync('.').filter(x=>x.endsWith('.html'));
-  assert.equal(pages.filter(x=>readFileSync(x,'utf8').includes('/js/ad-pilot.js?v=7')).length,16);
+  assert.equal(pages.filter(x=>readFileSync(x,'utf8').includes('/js/ad-pilot.js?v=8')).length,16);
   for(const p of pages) assert.doesNotMatch(readFileSync(p,'utf8'),/src="https:\/\/pagead2\.googlesyndication\.com/);
 });
 async function run({session=null,adFree=false,host='hanja.chatgpts.kr',seenBefore=false,canRequestRefund=false,refundError=false,search=""}={}) {
@@ -120,7 +120,8 @@ test('advertising button shows checkout only to a signed-in free account',async(
   signedIn.ui[0].handlers.click();
   const paidDialog=signedIn.nodes.at(-1);
   assert.equal(paidDialog.children['[data-membership-checkout]'].hidden,false);
-  assert.match(paidDialog.innerHTML,/월 1,000원 구독/);
+  assert.match(paidDialog.innerHTML,/리틀리에서 월 1,000원 구독/);
+  assert.doesNotMatch(paidDialog.innerHTML,/autofocus>닫기/);
   assert.match(paidDialog.innerHTML,/https:\/\/litt\.ly\/chatgpts\/sale\/CDi72F8/);
   const member=await run({session:{access_token:'valid.token',user:{id:uid}},adFree:true});
   member.ui[0].handlers.click();

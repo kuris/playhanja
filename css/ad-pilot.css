@@ -28,13 +28,24 @@ button.hanja-adfree-badge:focus-visible, .hanja-adfree-panel :focus-visible { ou
 .hanja-adfree-panel::backdrop { background:#15271c64; }
 .hanja-adfree-panel h2 { margin:0 0 .5rem; font-size:1.2rem; }
 .hanja-adfree-panel p { margin:0 0 1rem; font-size:.95rem; line-height:1.65; }
-.hanja-adfree-actions { display:flex; justify-content:flex-end; align-items:center; gap:.85rem; }
-.hanja-adfree-actions a { color:#205a3c; font-size:.9rem; }
-.hanja-adfree-actions a[hidden] { display:none; }
-.hanja-adfree-actions button {
-  font:inherit; font-size:.9rem; background:#24553c; color:#fff;
-  border:0; border-radius:.5rem; padding:.45rem .85rem; cursor:pointer;
+.hanja-adfree-panel h2:focus { outline:none; }
+.hanja-adfree-actions { display:grid; gap:.45rem; }
+.hanja-adfree-actions a {
+  box-sizing:border-box; width:100%; min-height:48px; padding:.7rem 1rem;
+  display:flex; align-items:center; justify-content:center; gap:.55rem;
+  border:1px solid #24553c; border-radius:.65rem; background:#24553c;
+  color:#fff; font-size:1rem; font-weight:750; line-height:1.35;
+  text-decoration:none; text-align:center; transition:background-color .15s;
 }
+.hanja-adfree-actions a:hover { background:#193f2d; }
+.hanja-adfree-actions a[hidden] { display:none; }
+.hanja-adfree-actions form { justify-self:center; margin:0; }
+.hanja-adfree-actions button {
+  min-height:44px; padding:.4rem 1rem; font:inherit; font-size:.9rem;
+  border:1px solid transparent; border-radius:.5rem; background:transparent;
+  color:#525c54; cursor:pointer;
+}
+.hanja-adfree-actions button:hover { background:#eeeee6; color:#24392e; }
 
 .hanja-adfree-refund { margin-top:1rem; padding-top:1rem; border-top:1px solid #d9dfd3; }
 .hanja-adfree-refund[hidden], .hanja-adfree-refund button[hidden] { display:none; }

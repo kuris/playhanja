@@ -97,10 +97,10 @@
           panel.className='hanja-adfree-panel';
           panel.setAttribute('aria-labelledby','hanja-adfree-title');
           panel.setAttribute('aria-describedby','hanja-adfree-message');
-          panel.innerHTML='<h2 id="hanja-adfree-title">광고 제거</h2><p id="hanja-adfree-message"></p>' +
+          panel.innerHTML='<h2 id="hanja-adfree-title" tabindex="-1" autofocus>광고 제거</h2><p id="hanja-adfree-message"></p>' +
             '<div class="hanja-adfree-actions"><a href="/login.html">로그인</a>' +
-            '<a data-membership-checkout href="https://litt.ly/chatgpts/sale/CDi72F8" rel="noopener noreferrer" target="_blank" hidden>월 1,000원 구독</a>' +
-            '<form method="dialog"><button type="submit" autofocus>닫기</button></form></div>' +
+            '<a data-membership-checkout href="https://litt.ly/chatgpts/sale/CDi72F8" rel="noopener noreferrer" target="_blank" hidden>리틀리에서 월 1,000원 구독</a>' +
+            '<form method="dialog"><button type="submit">닫기</button></form></div>' +
             '<section class="hanja-adfree-return" aria-label="광고 제거 적용 상태" hidden>' +
             '<p aria-live="polite" data-membership-status></p>' +
             '<button type="button" data-membership-refresh>광고 제거 상태 다시 확인</button></section>' +
