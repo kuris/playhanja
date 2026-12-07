@@ -43,7 +43,7 @@ test('the flag is off outside production, for expired pilots and for writes',asy
 });
 test('all previous ad pages use one loader and the legacy Google controls are preserved',()=>{
   const pages=readdirSync('.').filter(x=>x.endsWith('.html'));
-  assert.equal(pages.filter(x=>readFileSync(x,'utf8').includes('/js/ad-pilot.js?v=5')).length,16);
+  assert.equal(pages.filter(x=>readFileSync(x,'utf8').includes('/js/ad-pilot.js?v=6')).length,16);
   for(const p of pages) assert.doesNotMatch(readFileSync(p,'utf8'),/src="https:\/\/pagead2\.googlesyndication\.com/);
 });
 async function run({session=null,adFree=false,host='hanja.chatgpts.kr',seenBefore=false,canRequestRefund=false,refundError=false}={}) {
@@ -51,7 +51,7 @@ async function run({session=null,adFree=false,host='hanja.chatgpts.kr',seenBefor
   let requested=false;
   const logo={after:e=>ui.push(e)};
   function el(tag){
-    const node={dataset:{},handlers:{},children:{p:{},a:{},'[data-beta-checkout]':{},'.hanja-adfree-refund':{},'[data-refund-status]':{},
+    const node={dataset:{},handlers:{},children:{p:{},a:{},'[data-membership-checkout]':{},'.hanja-adfree-refund':{},'[data-refund-status]':{},
         '[data-refund-submit]':{handlers:{},addEventListener(k,fn){this.handlers[k]=fn}}},setAttribute(){},focus(){},
       addEventListener(k,fn){this.handlers[k]=fn},querySelector(s){return this.children[s]},
       showModal(){this.open=true},tag};
@@ -110,20 +110,21 @@ test('advertising button shows checkout only to a signed-in free account',async(
   guest.ui[0].handlers.click();
   const regular=guest.nodes.at(-1);
   assert.equal(regular.open,true);
-  assert.match(regular.children.p.textContent,/월 100원 자동결제/);
+  assert.match(regular.children.p.textContent,/월 1,000원 정기구독/);
   assert.equal(regular.children.a.hidden,false);
-  assert.equal(regular.children['[data-beta-checkout]'].hidden,true);
+  assert.equal(regular.children['[data-membership-checkout]'].hidden,true);
   const signedIn=await run({session:{access_token:'test-token',user:{id:'other'}}});
   signedIn.ui[0].handlers.click();
   const paidDialog=signedIn.nodes.at(-1);
-  assert.equal(paidDialog.children['[data-beta-checkout]'].hidden,false);
-  assert.match(paidDialog.innerHTML,/https:\/\/litt\.ly\/chatgpts\/sale\/sqbPCoz/);
+  assert.equal(paidDialog.children['[data-membership-checkout]'].hidden,false);
+  assert.match(paidDialog.innerHTML,/월 1,000원 구독/);
+  assert.match(paidDialog.innerHTML,/https:\/\/litt\.ly\/chatgpts\/sale\/CDi72F8/);
   const member=await run({session:{access_token:'valid.token',user:{id:uid}},adFree:true});
   member.ui[0].handlers.click();
   const active=member.nodes.at(-1);
   assert.match(active.children.p.textContent,/광고 없이 이용/);
   assert.equal(active.children.a.hidden,true);
-  assert.equal(active.children['[data-beta-checkout]'].hidden,true);
+  assert.equal(active.children['[data-membership-checkout]'].hidden,true);
   assert.equal(member.scripts.length,0);
   assert.equal(active.children['.hanja-adfree-refund'].hidden,true);
 });

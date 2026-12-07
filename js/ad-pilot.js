@@ -58,7 +58,7 @@
       message.textContent='이 계정은 '+date+'까지 광고 없이 이용할 수 있어요.';
     } else {
       message.textContent=production
-        ? '월 100원 자동결제 베타예요. 플레이한자에 로그인하는 것과 같은 이메일로 결제해 주세요. 광고 제거는 판매자가 주문을 확인한 뒤 수동으로 적용해요.'
+        ? '월 1,000원 정기구독이에요. 플레이한자에 로그인한 Google 이메일과 같은 주소로 결제해 주세요. 최초 결제와 갱신은 판매자가 확인한 뒤 적용돼요. 이미 결제했다면 다시 결제하지 말고 리틀리 주문 내역을 확인해 주세요.'
         : '광고 없이 이용하는 기능을 준비 중이에요.';
     }
     signIn.hidden=enabled||signedIn||/^\/login(?:\.html)?$/.test(location.pathname);
@@ -87,7 +87,7 @@
           panel.setAttribute('aria-describedby','hanja-adfree-message');
           panel.innerHTML='<h2 id="hanja-adfree-title">광고 제거</h2><p id="hanja-adfree-message"></p>' +
             '<div class="hanja-adfree-actions"><a href="/login.html">로그인</a>' +
-            '<a data-beta-checkout href="https://litt.ly/chatgpts/sale/sqbPCoz" rel="noopener noreferrer" target="_blank" hidden>월 100원 베타 신청</a>' +
+            '<a data-membership-checkout href="https://litt.ly/chatgpts/sale/CDi72F8" rel="noopener noreferrer" target="_blank" hidden>월 1,000원 구독</a>' +
             '<form method="dialog"><button type="submit" autofocus>닫기</button></form></div>' +
             '<section class="hanja-adfree-refund" aria-label="결제 관리" hidden>' +
             '<p>이번 결제를 환불받으려면 아래에서 요청해 주세요. 다음 달 자동결제만 중단하려면 리틀리 주문 완료 알림의 ‘구매 확인하기’에서 구독을 해지해 주세요.</p>' +
@@ -96,7 +96,7 @@
           document.body.appendChild(panel);
           message=panel.querySelector('p');
           signIn=panel.querySelector('a');
-          checkout=panel.querySelector('[data-beta-checkout]');
+          checkout=panel.querySelector('[data-membership-checkout]');
           refundSection=panel.querySelector('.hanja-adfree-refund');
           refundButton=panel.querySelector('[data-refund-submit]');
           refundStatus=panel.querySelector('[data-refund-status]');
