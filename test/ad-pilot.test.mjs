@@ -43,33 +43,43 @@ test('the flag is off outside production, for expired pilots and for writes',asy
 });
 test('all previous ad pages use one loader and the legacy Google controls are preserved',()=>{
   const pages=readdirSync('.').filter(x=>x.endsWith('.html'));
-  assert.equal(pages.filter(x=>readFileSync(x,'utf8').includes('/js/ad-pilot.js?v=1')).length,16);
+  assert.equal(pages.filter(x=>readFileSync(x,'utf8').includes('/js/ad-pilot.js?v=2')).length,16);
   for(const p of pages) assert.doesNotMatch(readFileSync(p,'utf8'),/src="https:\/\/pagead2\.googlesyndication\.com/);
 });
 async function run({session=null,adFree=false,host='hanja.chatgpts.kr',seenBefore=false}={}) {
-  const root={dataset:{}}, nodes=[], scripts=[], events=[], browser={adsbygoogle:undefined,
+  const root={dataset:{}}, nodes=[], scripts=[], events=[], ui=[];
+  const logo={after:e=>ui.push(e)};
+  function el(tag){
+    const node={dataset:{},handlers:{},children:{p:{},a:{}},setAttribute(){},focus(){},
+      addEventListener(k,fn){this.handlers[k]=fn},querySelector(s){return this.children[s]},
+      showModal(){this.open=true},tag};
+    return node;
+  }
+  const browser={adsbygoogle:undefined,
     sb:{auth:{getSession:async()=>({data:{session}}),onAuthStateChange:cb=>events.push(cb)}}};
   let calls=0;
   runInNewContext(readFileSync('js/ad-pilot.js','utf8'),{
-    window:browser, location:{hostname:host},
+    window:browser, location:{hostname:host,pathname:'/'},
     fetch:async()=>{calls++;return {ok:true,json:async()=>({adFree,validUntil:Date.now()+3600000})}},
     document:{readyState:'complete',documentElement:root,body:{prepend:n=>nodes.push(n),appendChild:n=>nodes.push(n)},
-      querySelector:s=>s.startsWith('script')?scripts[0]:null,head:{appendChild:s=>scripts.push(s)},
-      createElement:()=>({dataset:{},setAttribute(){}})},
+      querySelector:s=>s.startsWith('script')?scripts[0]:s.endsWith('.logo')?logo:null,head:{appendChild:s=>scripts.push(s)},
+      createElement:el},
     localStorage:{getItem:()=>seenBefore?'1':null,setItem(){}},sessionStorage:{removeItem(){}},
     requestAnimationFrame:fn=>fn(),AbortSignal,setTimeout:()=>42,clearTimeout
   });
   await new Promise(resolve=>setImmediate(resolve));
-  return {root,nodes,scripts,calls,ads:browser.adsbygoogle};
+  return {root,nodes,scripts,calls,ui,ads:browser.adsbygoogle};
 }
 test('verified account receives zero ad requests and a one-time toast',async()=>{
   const session={access_token:'valid.token',user:{id:uid}};
   const x=await run({session,adFree:true});
   assert.equal(x.scripts.length,0);
   assert.equal(x.root.dataset.hanjaAds,'ad-free');
-  assert.deepEqual(x.nodes.map(n=>n.textContent),['광고 없음','광고 없이 이용할 수 있어요.']);
+  assert.equal(x.ui[0].textContent,'광고 없음');
+  assert.deepEqual(x.nodes.map(n=>n.textContent),['광고 없이 이용할 수 있어요.']);
   const y=await run({session,adFree:true,seenBefore:true});
-  assert.deepEqual(y.nodes.map(n=>n.textContent),['광고 없음']);
+  assert.equal(y.ui[0].textContent,'광고 없음');
+  assert.equal(y.nodes.length,0);
 });
 test('anonymous and other accounts retain the child-directed and non-personalized settings',async()=>{
   const anonymous=await run();
@@ -82,4 +92,21 @@ test('anonymous and other accounts retain the child-directed and non-personalize
   assert.equal(other.nodes.length,0);
   const preview=await run({host:'preview.example.test'});
   assert.equal(preview.scripts.length,0);
+});
+
+test('advertising button opens an informational dialog without a checkout link',async()=>{
+  const guest=await run();
+  assert.equal(guest.ui[0].textContent,'광고 제거');
+  guest.ui[0].handlers.click();
+  const regular=guest.nodes.at(-1);
+  assert.equal(regular.open,true);
+  assert.match(regular.children.p.textContent,/아직 구독 신청이나 결제는 받지 않아요/);
+  assert.equal(regular.children.a.hidden,false);
+  assert.doesNotMatch(regular.innerHTML,/https?:|결제하기/);
+  const member=await run({session:{access_token:'valid.token',user:{id:uid}},adFree:true});
+  member.ui[0].handlers.click();
+  const active=member.nodes.at(-1);
+  assert.match(active.children.p.textContent,/광고 없이 이용/);
+  assert.equal(active.children.a.hidden,true);
+  assert.equal(member.scripts.length,0);
 });

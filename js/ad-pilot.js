@@ -5,7 +5,52 @@
   let shownInDocument = false;
   let expiryTimer;
   let followUp = false;
-  let badge;
+  let button, panel, message, signIn;
+  let adFreeUntil=0;
+  let signedIn=false;
+  function refreshPanel() {
+    if (!panel) return;
+    const enabled=adFreeUntil>Date.now();
+    if (enabled) {
+      const date=new Intl.DateTimeFormat('ko-KR',{dateStyle:'long',timeZone:'Asia/Seoul'}).format(adFreeUntil);
+      message.textContent='이 계정은 '+date+'까지 광고 없이 이용할 수 있어요.';
+    } else {
+      message.textContent='광고 없이 이용하는 기능을 준비 중이에요. 아직 구독 신청이나 결제는 받지 않아요.';
+    }
+    signIn.hidden=enabled||signedIn||/^\/login(?:\.html)?$/.test(location.pathname);
+  }
+  function offerControl(active, session, until=0) {
+    adFreeUntil=active?until:0;
+    signedIn=Boolean(session?.user?.id);
+    if (!button) {
+      const logo=document.querySelector('.nav-wrap .logo');
+      if (!logo) return;
+      button=document.createElement('button');
+      button.type='button';
+      button.setAttribute('aria-haspopup','dialog');
+      button.addEventListener('click',()=>{
+        if (!panel) {
+          panel=document.createElement('dialog');
+          panel.className='hanja-adfree-panel';
+          panel.setAttribute('aria-labelledby','hanja-adfree-title');
+          panel.setAttribute('aria-describedby','hanja-adfree-message');
+          panel.innerHTML='<h2 id="hanja-adfree-title">광고 제거</h2><p id="hanja-adfree-message"></p>' +
+            '<div class="hanja-adfree-actions"><a href="/login.html">로그인</a>' +
+            '<form method="dialog"><button type="submit" autofocus>닫기</button></form></div>';
+          document.body.appendChild(panel);
+          message=panel.querySelector('p');
+          signIn=panel.querySelector('a');
+          panel.addEventListener('close',()=>button.focus());
+        }
+        refreshPanel();
+        if (!panel.open) panel.showModal();
+      });
+      logo.after(button);
+    }
+    button.className='hanja-adfree-badge'+(active?' is-active':'');
+    button.textContent=active?'광고 없음':'광고 제거';
+    refreshPanel();
+  }
   function addAds() {
     if (!production || document.querySelector('script[data-hanja-adsense]')) return;
     (window.adsbygoogle = window.adsbygoogle || []).requestNonPersonalizedAds=1;
@@ -17,17 +62,7 @@
   }
   function showAdFree(session, until) {
     document.documentElement.dataset.hanjaAds='ad-free';
-    if (!badge) {
-      badge=document.createElement('span');
-      badge.className='hanja-adfree-badge';
-      badge.textContent='광고 없음';
-      const authBox=document.querySelector('.nav-wrap .auth-box');
-      const logo=document.querySelector('.nav-wrap .logo');
-      if (authBox) authBox.before(badge);
-      else if (logo) logo.after(badge);
-      else document.body.prepend(badge);
-    }
-    badge.hidden=false;
+    offerControl(true,session,until);
     const seenKey='hanja:adfree:first:'+session.user.id+':'+until;
     if (!shownInDocument) {
       shownInDocument=true;
@@ -45,9 +80,9 @@
     clearTimeout(expiryTimer);
     expiryTimer=setTimeout(() => void render(), Math.max(1,Math.min(2147483000,until-Date.now()+100)));
   }
-  function showRegular() {
+  function showRegular(session=null) {
     document.documentElement.dataset.hanjaAds='ads-eligible';
-    if (badge) badge.hidden=true;
+    offerControl(false,session);
     clearTimeout(expiryTimer);
     addAds();
   }
@@ -65,7 +100,7 @@
     const run=++revision;
     const session=await sessionInfo();
     if (run!==revision) return;
-    if (!session?.access_token || !production) { showRegular(); return; }
+    if (!session?.access_token || !production) { showRegular(session); return; }
     let result;
     try {
       const response=await fetch('/api/ad-pilot',{cache:'no-store',credentials:'same-origin',
@@ -84,7 +119,7 @@
         try { sessionStorage.removeItem('hanja:adfree:clean-reload'); } catch {}
       }
       showAdFree(session,result.validUntil);
-    } else { showRegular(); }
+    } else { showRegular(session); }
   }
   function boot() {
     void render();
