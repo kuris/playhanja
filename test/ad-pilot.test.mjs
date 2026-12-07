@@ -43,25 +43,28 @@ test('the flag is off outside production, for expired pilots and for writes',asy
 });
 test('all previous ad pages use one loader and the legacy Google controls are preserved',()=>{
   const pages=readdirSync('.').filter(x=>x.endsWith('.html'));
-  assert.equal(pages.filter(x=>readFileSync(x,'utf8').includes('/js/ad-pilot.js?v=6')).length,16);
+  assert.equal(pages.filter(x=>readFileSync(x,'utf8').includes('/js/ad-pilot.js?v=7')).length,16);
   for(const p of pages) assert.doesNotMatch(readFileSync(p,'utf8'),/src="https:\/\/pagead2\.googlesyndication\.com/);
 });
-async function run({session=null,adFree=false,host='hanja.chatgpts.kr',seenBefore=false,canRequestRefund=false,refundError=false}={}) {
+async function run({session=null,adFree=false,host='hanja.chatgpts.kr',seenBefore=false,canRequestRefund=false,refundError=false,search=""}={}) {
   const root={dataset:{}}, nodes=[], scripts=[], events=[], ui=[], refundCalls=[];
   let requested=false;
+  let assigned=null;
   const logo={after:e=>ui.push(e)};
   function el(tag){
-    const node={dataset:{},handlers:{},children:{p:{},a:{},'[data-membership-checkout]':{},'.hanja-adfree-refund':{},'[data-refund-status]':{},
+    const node={dataset:{},handlers:{},children:{p:{},a:{},'.hanja-adfree-return':{},'[data-membership-status]':{},
+        '[data-membership-refresh]':{handlers:{},addEventListener(k,f){this.handlers[k]=f}},
+        '[data-membership-checkout]':{handlers:{},addEventListener(k,f){this.handlers[k]=f}},'.hanja-adfree-refund':{},'[data-refund-status]':{},
         '[data-refund-submit]':{handlers:{},addEventListener(k,fn){this.handlers[k]=fn}}},setAttribute(){},focus(){},
       addEventListener(k,fn){this.handlers[k]=fn},querySelector(s){return this.children[s]},
-      showModal(){this.open=true},tag};
+      showModal(){this.open=true},click(){this.handlers.click?.()},tag};
     return node;
   }
   const browser={adsbygoogle:undefined,SUPABASE_URL:'https://db.example.test',SUPABASE_PUBLISHABLE_KEY:'test-publishable',
     sb:{auth:{getSession:async()=>({data:{session}}),onAuthStateChange:cb=>events.push(cb)}}};
   let calls=0;
   runInNewContext(readFileSync('js/ad-pilot.js','utf8'),{
-    window:browser, location:{hostname:host,pathname:'/'},
+    window:browser, location:{hostname:host,pathname:'/',search,assign:u=>{assigned=u}},URLSearchParams,
     fetch:async(url,options)=>{
       if(url.endsWith('/rpc/ad_refund_request')){
         refundCalls.push({url,options});
@@ -78,7 +81,7 @@ async function run({session=null,adFree=false,host='hanja.chatgpts.kr',seenBefor
     requestAnimationFrame:fn=>fn(),AbortSignal,setTimeout:()=>42,clearTimeout
   });
   await new Promise(resolve=>setImmediate(resolve));
-  return {root,nodes,scripts,calls,refundCalls,ui,ads:browser.adsbygoogle};
+  return {root,nodes,scripts,calls,refundCalls,ui,ads:browser.adsbygoogle,get assigned(){return assigned}};
 }
 test('verified account receives zero ad requests and a one-time toast',async()=>{
   const session={access_token:'valid.token',user:{id:uid}};
@@ -171,4 +174,21 @@ test('a failed refund submission remains retryable without falsely showing succe
   const {children}=x.nodes.at(-1);
   assert.match(children['[data-refund-status]'].textContent,/확인하지 못했어요/);
   assert.equal(children['[data-refund-submit]'].disabled,false);
+});
+
+test('checkout return opens the status dialog and cannot unlock ads',async()=>{
+  const session={access_token:'test-token',user:{id:'fixture'}};
+  const unpaid=await run({session,search:'?membership=check'});
+  const panel=unpaid.nodes.at(-1);
+  assert.equal(panel.open,true);
+  assert.equal(panel.children['[data-membership-checkout]'].hidden,true);
+  assert.match(panel.children['[data-membership-status]'].textContent,/아직 적용되지 않았어요/);
+  assert.equal(unpaid.root.dataset.hanjaAds,'ads-eligible');
+  panel.children['[data-membership-refresh]'].handlers.click();
+  assert.equal(unpaid.assigned,'/?membership=check');
+  const paid=await run({session,adFree:true,search:'?membership=check'});
+  assert.equal(paid.root.dataset.hanjaAds,'ad-free');
+  assert.match(paid.nodes.find(n=>n.tag==='dialog').children['[data-membership-status]'].textContent,/적용됐어요/);
+  const guest=await run({search:'?membership=check'});
+  assert.match(guest.nodes.at(-1).children['[data-membership-status]'].textContent,/Google 계정으로 로그인/);
 });

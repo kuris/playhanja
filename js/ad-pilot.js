@@ -1,11 +1,15 @@
 (() => {
   'use strict';
   const production = location.hostname === 'hanja.chatgpts.kr';
+  const statusUrl='/?membership=check';
+  let returning=production && location.pathname==='/' && new URLSearchParams(location.search).get('membership')==='check';
+  let returnDialogShown=false;
   let revision = 0;
   let shownInDocument = false;
   let expiryTimer;
   let followUp = false;
   let button, panel, message, signIn, checkout;
+  let statusSection, statusText, statusRefresh;
   let adFreeUntil=0;
   let signedIn=false;
   let refundAccount=null;
@@ -64,6 +68,14 @@
     signIn.hidden=enabled||signedIn||/^\/login(?:\.html)?$/.test(location.pathname);
     checkout.hidden=enabled||!signedIn||!production;
     refundSection.hidden=!enabled||!refundAccount;
+    statusSection.hidden=!returning;
+    statusRefresh.hidden=enabled||!signedIn;
+    statusText.textContent=enabled
+      ? '광고 제거가 적용됐어요.'
+      : signedIn
+        ? '이 계정에 광고 제거가 아직 적용되지 않았어요. 이미 결제했다면 다시 결제하지 마세요. 판매자 확인 후 이 화면에서 상태를 확인할 수 있어요.'
+        : '결제에 사용한 이메일과 같은 Google 계정으로 로그인하면 광고 제거 적용 상태를 확인할 수 있어요.';
+    if (returning && !enabled && location.pathname==='/' && new URLSearchParams(location.search).get('membership')==='check') checkout.hidden=true;
   }
   function offerControl(active, session, until=0, canRequestRefund=false) {
     const nextRefundAccount=active&&canRequestRefund?session?.user?.id:null;
@@ -89,6 +101,9 @@
             '<div class="hanja-adfree-actions"><a href="/login.html">로그인</a>' +
             '<a data-membership-checkout href="https://litt.ly/chatgpts/sale/CDi72F8" rel="noopener noreferrer" target="_blank" hidden>월 1,000원 구독</a>' +
             '<form method="dialog"><button type="submit" autofocus>닫기</button></form></div>' +
+            '<section class="hanja-adfree-return" aria-label="광고 제거 적용 상태" hidden>' +
+            '<p aria-live="polite" data-membership-status></p>' +
+            '<button type="button" data-membership-refresh>광고 제거 상태 다시 확인</button></section>' +
             '<section class="hanja-adfree-refund" aria-label="결제 관리" hidden>' +
             '<p>이번 결제를 환불받으려면 아래에서 요청해 주세요. 다음 달 자동결제만 중단하려면 리틀리 주문 완료 알림의 ‘구매 확인하기’에서 구독을 해지해 주세요.</p>' +
             '<button type="button" data-refund-submit>결제 취소 요청</button>' +
@@ -97,6 +112,11 @@
           message=panel.querySelector('p');
           signIn=panel.querySelector('a');
           checkout=panel.querySelector('[data-membership-checkout]');
+          statusSection=panel.querySelector('.hanja-adfree-return');
+          statusText=panel.querySelector('[data-membership-status]');
+          statusRefresh=panel.querySelector('[data-membership-refresh]');
+          checkout.addEventListener('click',()=>{ returning=true; returnDialogShown=true; setTimeout(refreshPanel,0); });
+          statusRefresh.addEventListener('click',()=>location.assign(statusUrl));
           refundSection=panel.querySelector('.hanja-adfree-refund');
           refundButton=panel.querySelector('[data-refund-submit]');
           refundStatus=panel.querySelector('[data-refund-status]');
@@ -114,6 +134,10 @@
     button.className='hanja-adfree-badge'+(active?' is-active':'');
     button.textContent=active?'광고 없음':'광고 제거';
     refreshPanel();
+    if (returning && !returnDialogShown) {
+      returnDialogShown=true;
+      button.click();
+    }
   }
   function addAds() {
     if (!production || document.querySelector('script[data-hanja-adsense]')) return;
