@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>플레이한자 광고 제거 테스트</title>
+  <style>
+    :root { font-family: system-ui,sans-serif; background:#f7f2e8; color:#23372d; }
+    body { margin:0; } main { width:min(36rem,calc(100% - 4rem)); margin:8vh auto; padding:1.6rem; border-radius:1rem; background:#fffdf7; }
+    h1 { font-size:clamp(1.4rem,4vw,2rem); line-height:1.4; } p { line-height:1.65; }
+    label,input { display:block; } input { width:100%; box-sizing:border-box; padding:.7rem; margin:.35rem 0 .9rem; font:inherit; }
+    button { background:#235742; color:white; border:0; border-radius:.5rem; padding:.65rem .9rem; font:inherit; cursor:pointer; }
+    button:disabled { opacity:.6; } a { color:#235742; }
+  </style>
+  <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+  <script defer src="/js/supabase-client.js"></script>
+  <script defer src="/js/ad-access.js?v=1"></script>
+  <script defer src="/js/ad-preview-page.js"></script>
+</head>
+<body>
+<main>
+  <a href="/">플레이한자 홈</a>
+  <h1>광고 제거 내부 테스트</h1>
+  <p>리틀리 0원 테스트 주문만 확인합니다. 실제 결제, 구독, 자동 갱신은 없습니다.</p>
+  <p id="status" role="status" aria-live="polite">연결을 확인하는 중이에요.</p>
+  <button id="sign-in" hidden type="button">Google로 로그인</button>
+  <form id="claim" hidden>
+    <label for="order">리틀리 주문번호</label>
+    <input id="order" autocomplete="off" maxlength="24" inputmode="numeric" pattern="[0-9]{10,24}" required>
+    <button type="submit">테스트 이용권 연결</button>
+  </form>
+  <p id="learn" hidden><a href="/learn">학습 화면에서 광고 제거 확인하기</a></p>
+</main>
+</body>
+</html>
