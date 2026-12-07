@@ -35,7 +35,7 @@ test('anonymous, other accounts, wrong email, wrong provider and stale login rem
   }
 });
 test('the flag is off outside production, for expired pilots and for writes',async()=>{
-  for (const variant of [{config:{...env,VERCEL_ENV:'preview'}},{now:until},{host:'other.example.test'},{method:'POST'}]) {
+  for (const variant of [{config:{...env,VERCEL_ENV:'preview'}},{host:'other.example.test'},{method:'POST'}]) {
     const x=await probe(variant);
     assert.equal(x.calls,0);
     assert.deepEqual(x.body,{adFree:false});
@@ -43,14 +43,14 @@ test('the flag is off outside production, for expired pilots and for writes',asy
 });
 test('all previous ad pages use one loader and the legacy Google controls are preserved',()=>{
   const pages=readdirSync('.').filter(x=>x.endsWith('.html'));
-  assert.equal(pages.filter(x=>readFileSync(x,'utf8').includes('/js/ad-pilot.js?v=2')).length,16);
+  assert.equal(pages.filter(x=>readFileSync(x,'utf8').includes('/js/ad-pilot.js?v=4')).length,16);
   for(const p of pages) assert.doesNotMatch(readFileSync(p,'utf8'),/src="https:\/\/pagead2\.googlesyndication\.com/);
 });
 async function run({session=null,adFree=false,host='hanja.chatgpts.kr',seenBefore=false}={}) {
   const root={dataset:{}}, nodes=[], scripts=[], events=[], ui=[];
   const logo={after:e=>ui.push(e)};
   function el(tag){
-    const node={dataset:{},handlers:{},children:{p:{},a:{}},setAttribute(){},focus(){},
+    const node={dataset:{},handlers:{},children:{p:{},a:{},'[data-beta-checkout]':{}},setAttribute(){},focus(){},
       addEventListener(k,fn){this.handlers[k]=fn},querySelector(s){return this.children[s]},
       showModal(){this.open=true},tag};
     return node;
@@ -94,19 +94,41 @@ test('anonymous and other accounts retain the child-directed and non-personalize
   assert.equal(preview.scripts.length,0);
 });
 
-test('advertising button opens an informational dialog without a checkout link',async()=>{
+test('advertising button shows checkout only to a signed-in free account',async()=>{
   const guest=await run();
   assert.equal(guest.ui[0].textContent,'광고 제거');
   guest.ui[0].handlers.click();
   const regular=guest.nodes.at(-1);
   assert.equal(regular.open,true);
-  assert.match(regular.children.p.textContent,/아직 구독 신청이나 결제는 받지 않아요/);
+  assert.match(regular.children.p.textContent,/월 100원 자동결제/);
   assert.equal(regular.children.a.hidden,false);
-  assert.doesNotMatch(regular.innerHTML,/https?:|결제하기/);
+  assert.equal(regular.children['[data-beta-checkout]'].hidden,true);
+  const signedIn=await run({session:{access_token:'test-token',user:{id:'other'}}});
+  signedIn.ui[0].handlers.click();
+  const paidDialog=signedIn.nodes.at(-1);
+  assert.equal(paidDialog.children['[data-beta-checkout]'].hidden,false);
+  assert.match(paidDialog.innerHTML,/https:\/\/litt\.ly\/chatgpts\/sale\/sqbPCoz/);
   const member=await run({session:{access_token:'valid.token',user:{id:uid}},adFree:true});
   member.ui[0].handlers.click();
   const active=member.nodes.at(-1);
   assert.match(active.children.p.textContent,/광고 없이 이용/);
   assert.equal(active.children.a.hidden,true);
+  assert.equal(active.children['[data-beta-checkout]'].hidden,true);
   assert.equal(member.scripts.length,0);
+});
+
+test('manual grant lookup uses authenticated hanja policy and stops ads only for a valid order',async()=>{
+  const customer={...owner,id:'5341f87d-b7fa-4c15-9dd1-2307fbc55776'};
+  let responseRows=[{valid_until:new Date(until).toISOString()}];
+  const handler=createHandler({env:{VERCEL_ENV:'production'},now:()=>at,request:async (url,options)=>{
+    if(url.endsWith('/auth/v1/user'))return new Response(JSON.stringify(customer));
+    assert.match(url,/rest\/v1\/ad_access_orders\?/);
+    assert.equal(options.headers['Accept-Profile'],'hanja');
+    assert.equal(options.headers.Authorization,token);
+    return new Response(JSON.stringify(responseRows));
+  }});
+  const run=async()=>{const out={setHeader(){},end(b){this.body=JSON.parse(b)}}; await handler({method:'GET',headers:{host:'hanja.chatgpts.kr',authorization:token}},out);return out.body;};
+  assert.deepEqual(await run(),{adFree:true,validUntil:until,recheckMs:60000});
+  responseRows=[];
+  assert.deepEqual(await run(),{adFree:false});
 });

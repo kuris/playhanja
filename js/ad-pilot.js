@@ -5,7 +5,7 @@
   let shownInDocument = false;
   let expiryTimer;
   let followUp = false;
-  let button, panel, message, signIn;
+  let button, panel, message, signIn, checkout;
   let adFreeUntil=0;
   let signedIn=false;
   function refreshPanel() {
@@ -15,9 +15,12 @@
       const date=new Intl.DateTimeFormat('ko-KR',{dateStyle:'long',timeZone:'Asia/Seoul'}).format(adFreeUntil);
       message.textContent='이 계정은 '+date+'까지 광고 없이 이용할 수 있어요.';
     } else {
-      message.textContent='광고 없이 이용하는 기능을 준비 중이에요. 아직 구독 신청이나 결제는 받지 않아요.';
+      message.textContent=production
+        ? '월 100원 자동결제 베타예요. 플레이한자에 로그인하는 것과 같은 이메일로 결제해 주세요. 광고 제거는 판매자가 주문을 확인한 뒤 수동으로 적용해요.'
+        : '광고 없이 이용하는 기능을 준비 중이에요.';
     }
     signIn.hidden=enabled||signedIn||/^\/login(?:\.html)?$/.test(location.pathname);
+    checkout.hidden=enabled||!signedIn||!production;
   }
   function offerControl(active, session, until=0) {
     adFreeUntil=active?until:0;
@@ -36,10 +39,12 @@
           panel.setAttribute('aria-describedby','hanja-adfree-message');
           panel.innerHTML='<h2 id="hanja-adfree-title">광고 제거</h2><p id="hanja-adfree-message"></p>' +
             '<div class="hanja-adfree-actions"><a href="/login.html">로그인</a>' +
+            '<a data-beta-checkout href="https://litt.ly/chatgpts/sale/sqbPCoz" rel="noopener noreferrer" target="_blank" hidden>월 100원 베타 신청</a>' +
             '<form method="dialog"><button type="submit" autofocus>닫기</button></form></div>';
           document.body.appendChild(panel);
           message=panel.querySelector('p');
           signIn=panel.querySelector('a');
+          checkout=panel.querySelector('[data-beta-checkout]');
           panel.addEventListener('close',()=>button.focus());
         }
         refreshPanel();
@@ -60,7 +65,7 @@
     ad.async=true; ad.crossOrigin='anonymous';
     document.head.appendChild(ad);
   }
-  function showAdFree(session, until) {
+  function showAdFree(session, until, recheckMs) {
     document.documentElement.dataset.hanjaAds='ad-free';
     offerControl(true,session,until);
     const seenKey='hanja:adfree:first:'+session.user.id+':'+until;
@@ -78,7 +83,7 @@
       }
     }
     clearTimeout(expiryTimer);
-    expiryTimer=setTimeout(() => void render(), Math.max(1,Math.min(2147483000,until-Date.now()+100)));
+    expiryTimer=setTimeout(() => void render(), Math.max(1,Math.min(2147483000,until-Date.now()+100,Number.isFinite(recheckMs)?Math.max(30000,recheckMs):2147483000)));
   }
   function showRegular(session=null) {
     document.documentElement.dataset.hanjaAds='ads-eligible';
@@ -104,7 +109,7 @@
     let result;
     try {
       const response=await fetch('/api/ad-pilot',{cache:'no-store',credentials:'same-origin',
-        headers:{Authorization:'Bearer '+session.access_token},signal:AbortSignal.timeout(3200)});
+        headers:{Authorization:'Bearer '+session.access_token},signal:AbortSignal.timeout(4600)});
       if (response.ok) result=await response.json();
     } catch {}
     if (run!==revision) return;
@@ -118,7 +123,7 @@
       } else {
         try { sessionStorage.removeItem('hanja:adfree:clean-reload'); } catch {}
       }
-      showAdFree(session,result.validUntil);
+      showAdFree(session,result.validUntil,result.recheckMs);
     } else { showRegular(session); }
   }
   function boot() {
