@@ -60,7 +60,7 @@
     ad.async=true; ad.crossOrigin='anonymous';
     document.head.appendChild(ad);
   }
-  function showAdFree(session, until) {
+  function showAdFree(session, until, recheckMs) {
     document.documentElement.dataset.hanjaAds='ad-free';
     offerControl(true,session,until);
     const seenKey='hanja:adfree:first:'+session.user.id+':'+until;
@@ -78,7 +78,7 @@
       }
     }
     clearTimeout(expiryTimer);
-    expiryTimer=setTimeout(() => void render(), Math.max(1,Math.min(2147483000,until-Date.now()+100)));
+    expiryTimer=setTimeout(() => void render(), Math.max(1,Math.min(2147483000,until-Date.now()+100,Number.isFinite(recheckMs)?Math.max(30000,recheckMs):2147483000)));
   }
   function showRegular(session=null) {
     document.documentElement.dataset.hanjaAds='ads-eligible';
@@ -104,7 +104,7 @@
     let result;
     try {
       const response=await fetch('/api/ad-pilot',{cache:'no-store',credentials:'same-origin',
-        headers:{Authorization:'Bearer '+session.access_token},signal:AbortSignal.timeout(3200)});
+        headers:{Authorization:'Bearer '+session.access_token},signal:AbortSignal.timeout(7200)});
       if (response.ok) result=await response.json();
     } catch {}
     if (run!==revision) return;
@@ -118,7 +118,7 @@
       } else {
         try { sessionStorage.removeItem('hanja:adfree:clean-reload'); } catch {}
       }
-      showAdFree(session,result.validUntil);
+      showAdFree(session,result.validUntil,result.recheckMs);
     } else { showRegular(session); }
   }
   function boot() {
