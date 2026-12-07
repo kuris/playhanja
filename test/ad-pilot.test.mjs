@@ -43,24 +43,34 @@ test('the flag is off outside production, for expired pilots and for writes',asy
 });
 test('all previous ad pages use one loader and the legacy Google controls are preserved',()=>{
   const pages=readdirSync('.').filter(x=>x.endsWith('.html'));
-  assert.equal(pages.filter(x=>readFileSync(x,'utf8').includes('/js/ad-pilot.js?v=4')).length,16);
+  assert.equal(pages.filter(x=>readFileSync(x,'utf8').includes('/js/ad-pilot.js?v=5')).length,16);
   for(const p of pages) assert.doesNotMatch(readFileSync(p,'utf8'),/src="https:\/\/pagead2\.googlesyndication\.com/);
 });
-async function run({session=null,adFree=false,host='hanja.chatgpts.kr',seenBefore=false}={}) {
-  const root={dataset:{}}, nodes=[], scripts=[], events=[], ui=[];
+async function run({session=null,adFree=false,host='hanja.chatgpts.kr',seenBefore=false,canRequestRefund=false,refundError=false}={}) {
+  const root={dataset:{}}, nodes=[], scripts=[], events=[], ui=[], refundCalls=[];
+  let requested=false;
   const logo={after:e=>ui.push(e)};
   function el(tag){
-    const node={dataset:{},handlers:{},children:{p:{},a:{},'[data-beta-checkout]':{}},setAttribute(){},focus(){},
+    const node={dataset:{},handlers:{},children:{p:{},a:{},'[data-beta-checkout]':{},'.hanja-adfree-refund':{},'[data-refund-status]':{},
+        '[data-refund-submit]':{handlers:{},addEventListener(k,fn){this.handlers[k]=fn}}},setAttribute(){},focus(){},
       addEventListener(k,fn){this.handlers[k]=fn},querySelector(s){return this.children[s]},
       showModal(){this.open=true},tag};
     return node;
   }
-  const browser={adsbygoogle:undefined,
+  const browser={adsbygoogle:undefined,SUPABASE_URL:'https://db.example.test',SUPABASE_PUBLISHABLE_KEY:'test-publishable',
     sb:{auth:{getSession:async()=>({data:{session}}),onAuthStateChange:cb=>events.push(cb)}}};
   let calls=0;
   runInNewContext(readFileSync('js/ad-pilot.js','utf8'),{
     window:browser, location:{hostname:host,pathname:'/'},
-    fetch:async()=>{calls++;return {ok:true,json:async()=>({adFree,validUntil:Date.now()+3600000})}},
+    fetch:async(url,options)=>{
+      if(url.endsWith('/rpc/ad_refund_request')){
+        refundCalls.push({url,options});
+        if (refundError) return {ok:false};
+        if (JSON.parse(options.body).p_submit) requested=true;
+        return {ok:true,json:async()=>requested?'requested':'eligible'};
+      }
+      calls++;return {ok:true,json:async()=>({adFree,canRequestRefund,validUntil:Date.now()+3600000})};
+    },
     document:{readyState:'complete',documentElement:root,body:{prepend:n=>nodes.push(n),appendChild:n=>nodes.push(n)},
       querySelector:s=>s.startsWith('script')?scripts[0]:s.endsWith('.logo')?logo:null,head:{appendChild:s=>scripts.push(s)},
       createElement:el},
@@ -68,7 +78,7 @@ async function run({session=null,adFree=false,host='hanja.chatgpts.kr',seenBefor
     requestAnimationFrame:fn=>fn(),AbortSignal,setTimeout:()=>42,clearTimeout
   });
   await new Promise(resolve=>setImmediate(resolve));
-  return {root,nodes,scripts,calls,ui,ads:browser.adsbygoogle};
+  return {root,nodes,scripts,calls,refundCalls,ui,ads:browser.adsbygoogle};
 }
 test('verified account receives zero ad requests and a one-time toast',async()=>{
   const session={access_token:'valid.token',user:{id:uid}};
@@ -115,6 +125,7 @@ test('advertising button shows checkout only to a signed-in free account',async(
   assert.equal(active.children.a.hidden,true);
   assert.equal(active.children['[data-beta-checkout]'].hidden,true);
   assert.equal(member.scripts.length,0);
+  assert.equal(active.children['.hanja-adfree-refund'].hidden,true);
 });
 
 test('manual grant lookup uses authenticated hanja policy and stops ads only for a valid order',async()=>{
@@ -128,7 +139,35 @@ test('manual grant lookup uses authenticated hanja policy and stops ads only for
     return new Response(JSON.stringify(responseRows));
   }});
   const run=async()=>{const out={setHeader(){},end(b){this.body=JSON.parse(b)}}; await handler({method:'GET',headers:{host:'hanja.chatgpts.kr',authorization:token}},out);return out.body;};
-  assert.deepEqual(await run(),{adFree:true,validUntil:until,recheckMs:60000});
+  assert.deepEqual(await run(),{adFree:true,validUntil:until,recheckMs:60000,canRequestRefund:true});
   responseRows=[];
   assert.deepEqual(await run(),{adFree:false});
+});
+
+test('paid member can submit exactly the authenticated refund request without stopping access',async()=>{
+  const session={access_token:'paid.test.token',user:{id:uid}};
+  const x=await run({session,adFree:true,canRequestRefund:true});
+  x.ui[0].handlers.click();
+  await new Promise(resolve=>setImmediate(resolve));
+  const {children}=x.nodes.at(-1);
+  const button=children['[data-refund-submit]'];
+  assert.equal(children['.hanja-adfree-refund'].hidden,false);
+  button.handlers.click();
+  button.handlers.click();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(x.refundCalls.length,2);
+  assert.deepEqual(x.refundCalls.map(c=>JSON.parse(c.options.body)),[{p_submit:false},{p_submit:true}]);
+  assert.equal(x.refundCalls[1].options.headers.Authorization,'Bearer paid.test.token');
+  assert.match(children['[data-refund-status]'].textContent,/결제 취소 요청을 접수/);
+  assert.equal(button.hidden,true);
+  assert.equal(x.root.dataset.hanjaAds,'ad-free');
+  assert.equal(x.scripts.length,0);
+});
+test('a failed refund submission remains retryable without falsely showing success',async()=>{
+  const x=await run({session:{access_token:'paid.token',user:{id:uid}},adFree:true,canRequestRefund:true,refundError:true});
+  x.ui[0].handlers.click();
+  await new Promise(resolve=>setImmediate(resolve));
+  const {children}=x.nodes.at(-1);
+  assert.match(children['[data-refund-status]'].textContent,/확인하지 못했어요/);
+  assert.equal(children['[data-refund-submit]'].disabled,false);
 });

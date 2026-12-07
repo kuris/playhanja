@@ -114,6 +114,16 @@
   <!-- 대시보드 본문 -->
   <main class="admin-content">
 
+    <section class="admin-panel" id="ad-refund-inbox" hidden>
+      <div class="admin-panel-head">
+        <h3 class="admin-panel-title">광고 제거 · 결제 취소 요청</h3>
+        <a class="admin-btn-outline" href="https://app.litt.ly/manage/income" rel="noopener noreferrer" target="_blank">리틀리 매출 현황</a>
+      </div>
+      <p>주문번호로 리틀리에서 취소를 처리하세요. 요청 접수만으로는 환불되거나 광고 제거가 종료되지 않습니다.</p>
+      <p role="status" id="ad-refund-inbox-status"></p>
+      <ul id="ad-refund-inbox-list"></ul>
+    </section>
+
     <!-- ========== 탭 1: 화면 조회수 & 접속 시간대 분석 ========== -->
     <div class="admin-tab-panel" id="panel-traffic">
 
@@ -462,6 +472,6 @@ grant all on table hanja.page_views to anon, authenticated, service_role;</pre>
 <script src="js/subway-data.js"></script>
 <script src="js/idiom-data.js"></script>
 <script src="js/thousand-data.js"></script>
-<script src="js/admin.js"></script>
+<script src="js/admin.js?v=2"></script>
 </body>
 </html>

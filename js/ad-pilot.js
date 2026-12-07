@@ -8,6 +8,48 @@
   let button, panel, message, signIn, checkout;
   let adFreeUntil=0;
   let signedIn=false;
+  let refundAccount=null;
+  let refundSection, refundButton, refundStatus;
+  let refundRun=0;
+  let refundBusy=false;
+  function clearRefund() {
+    refundRun++;
+    refundBusy=false;
+    if (!refundSection) return;
+    refundButton.disabled=false;
+    refundButton.hidden=false;
+    refundStatus.textContent='';
+  }
+  async function refundAction(submit) {
+    if (!refundAccount || !panel.open || refundBusy) return;
+    const run=++refundRun;
+    const account=refundAccount;
+    refundBusy=true;
+    refundButton.disabled=true;
+    refundStatus.textContent=submit?'요청을 보내는 중이에요.':'신청 내역을 확인하는 중이에요.';
+    let status;
+    try {
+      const session=await sessionInfo();
+      if (session?.user?.id !== account) throw Error('session changed');
+      if (run !== refundRun) return;
+      const response=await fetch(window.SUPABASE_URL+'/rest/v1/rpc/ad_refund_request',{
+        method:'POST',cache:'no-store',
+        headers:{apikey:window.SUPABASE_PUBLISHABLE_KEY,Authorization:'Bearer '+session.access_token,
+          'Content-Profile':'hanja','Content-Type':'application/json'},
+        body:JSON.stringify({p_submit:submit}),signal:AbortSignal.timeout(6000)
+      });
+      if (!response.ok) throw Error('refund request failed');
+      status=await response.json();
+    } catch {}
+    if (run!==refundRun) return;
+    refundBusy=false;
+    refundButton.disabled=false;
+    refundButton.hidden=status==='requested'||status==='unavailable';
+    refundStatus.textContent=status==='requested'
+      ? '결제 취소 요청을 접수했어요. 판매자가 리틀리에서 처리하면 광고 제거가 종료돼요.'
+      : status==='unavailable'?'취소할 수 있는 결제를 찾지 못했어요. 리틀리 구매 내역을 확인해 주세요.'
+      : status==='eligible'?'':'처리 상태를 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요.';
+  }
   function refreshPanel() {
     if (!panel) return;
     const enabled=adFreeUntil>Date.now();
@@ -21,8 +63,14 @@
     }
     signIn.hidden=enabled||signedIn||/^\/login(?:\.html)?$/.test(location.pathname);
     checkout.hidden=enabled||!signedIn||!production;
+    refundSection.hidden=!enabled||!refundAccount;
   }
-  function offerControl(active, session, until=0) {
+  function offerControl(active, session, until=0, canRequestRefund=false) {
+    const nextRefundAccount=active&&canRequestRefund?session?.user?.id:null;
+    if (nextRefundAccount!==refundAccount) {
+      refundAccount=nextRefundAccount;
+      clearRefund();
+    }
     adFreeUntil=active?until:0;
     signedIn=Boolean(session?.user?.id);
     if (!button) {
@@ -40,15 +88,26 @@
           panel.innerHTML='<h2 id="hanja-adfree-title">광고 제거</h2><p id="hanja-adfree-message"></p>' +
             '<div class="hanja-adfree-actions"><a href="/login.html">로그인</a>' +
             '<a data-beta-checkout href="https://litt.ly/chatgpts/sale/sqbPCoz" rel="noopener noreferrer" target="_blank" hidden>월 100원 베타 신청</a>' +
-            '<form method="dialog"><button type="submit" autofocus>닫기</button></form></div>';
+            '<form method="dialog"><button type="submit" autofocus>닫기</button></form></div>' +
+            '<section class="hanja-adfree-refund" aria-label="결제 관리" hidden>' +
+            '<p>이번 결제를 환불받으려면 아래에서 요청해 주세요. 다음 달 자동결제만 중단하려면 리틀리 주문 완료 알림의 ‘구매 확인하기’에서 구독을 해지해 주세요.</p>' +
+            '<button type="button" data-refund-submit>결제 취소 요청</button>' +
+            '<p role="status" data-refund-status></p></section>';
           document.body.appendChild(panel);
           message=panel.querySelector('p');
           signIn=panel.querySelector('a');
           checkout=panel.querySelector('[data-beta-checkout]');
-          panel.addEventListener('close',()=>button.focus());
+          refundSection=panel.querySelector('.hanja-adfree-refund');
+          refundButton=panel.querySelector('[data-refund-submit]');
+          refundStatus=panel.querySelector('[data-refund-status]');
+          refundButton.addEventListener('click',()=>void refundAction(true));
+          panel.addEventListener('close',()=>{ clearRefund(); button.focus(); });
         }
         refreshPanel();
-        if (!panel.open) panel.showModal();
+        if (!panel.open) {
+          panel.showModal();
+          void refundAction(false);
+        }
       });
       logo.after(button);
     }
@@ -65,9 +124,9 @@
     ad.async=true; ad.crossOrigin='anonymous';
     document.head.appendChild(ad);
   }
-  function showAdFree(session, until, recheckMs) {
+  function showAdFree(session, until, recheckMs, canRequestRefund) {
     document.documentElement.dataset.hanjaAds='ad-free';
-    offerControl(true,session,until);
+    offerControl(true,session,until,canRequestRefund);
     const seenKey='hanja:adfree:first:'+session.user.id+':'+until;
     if (!shownInDocument) {
       shownInDocument=true;
@@ -123,7 +182,7 @@
       } else {
         try { sessionStorage.removeItem('hanja:adfree:clean-reload'); } catch {}
       }
-      showAdFree(session,result.validUntil,result.recheckMs);
+      showAdFree(session,result.validUntil,result.recheckMs,result.canRequestRefund===true);
     } else { showRegular(session); }
   }
   function boot() {

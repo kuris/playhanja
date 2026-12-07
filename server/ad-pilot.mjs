@@ -48,7 +48,7 @@ export function createHandler({env = process.env, request = fetch, now = Date.no
       });
       if (!grants.ok) return send(200,{adFree:false});
       const until = Date.parse((await grants.json())?.[0]?.valid_until||'');
-      return send(200,until>now()?{adFree:true,validUntil:until,recheckMs:60000}:{adFree:false});
+      return send(200,until>now()?{adFree:true,validUntil:until,recheckMs:60000,canRequestRefund:true}:{adFree:false});
     } catch { return send(200,{adFree:false}); }
   };
 }

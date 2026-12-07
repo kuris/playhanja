@@ -81,6 +81,8 @@ document.addEventListener('DOMContentLoaded', async function () {
   async function checkAdminAccess(user) {
     loadingView.style.display = 'none';
 
+    currentAdminUser = null;
+    void loadRefundInbox();
     if (!user) {
       // 1) 로그인하지 않은 상태 -> 관리자 로그인 화면
       authView.style.display = 'block';
@@ -220,7 +222,35 @@ document.addEventListener('DOMContentLoaded', async function () {
   setupFilters();
 
   // ---------- 4. 대시보드 전체 데이터 로딩 ----------
+  let refundInboxRun=0;
+  async function loadRefundInbox() {
+    const run=++refundInboxRun;
+    const panel=document.getElementById('ad-refund-inbox');
+    const status=document.getElementById('ad-refund-inbox-status');
+    const list=document.getElementById('ad-refund-inbox-list');
+    if (!panel || !status || !list || !sb()) return;
+    list.replaceChildren();
+    const eligible=currentAdminUser?.email?.toLowerCase()===ADMIN_EMAIL;
+    panel.hidden=!eligible;
+    if (!eligible) return;
+    status.textContent='요청을 확인하는 중…';
+    try {
+      const {data,error}=await sb().rpc('ad_refund_admin_list').abortSignal(AbortSignal.timeout(6000));
+      if (error) throw error;
+      if (run!==refundInboxRun || currentAdminUser?.email?.toLowerCase()!==ADMIN_EMAIL) return;
+      status.textContent=data.length?'최근 요청 '+data.length+'건':'아직 접수된 요청이 없어요.';
+      const fmt=new Intl.DateTimeFormat('ko-KR',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Seoul'});
+      for (const row of data) {
+        const li=document.createElement('li');
+        li.textContent=fmt.format(new Date(row.requested_at))+' · 주문 '+row.order_number+' · '+(row.processed?'권한 회수됨':'처리 대기');
+        list.append(li);
+      }
+    } catch {
+      if (run===refundInboxRun) status.textContent='요청 목록을 불러오지 못했어요. 관리자 화면을 새로고침해 주세요.';
+    }
+  }
   async function loadAllDashboardData() {
+    void loadRefundInbox();
     await Promise.allSettled([
       loadTrafficAndAnalytics(),
       loadMembersData(),

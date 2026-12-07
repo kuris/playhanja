@@ -35,3 +35,13 @@ button.hanja-adfree-badge:focus-visible, .hanja-adfree-panel :focus-visible { ou
   font:inherit; font-size:.9rem; background:#24553c; color:#fff;
   border:0; border-radius:.5rem; padding:.45rem .85rem; cursor:pointer;
 }
+
+.hanja-adfree-refund { margin-top:1rem; padding-top:1rem; border-top:1px solid #d9dfd3; }
+.hanja-adfree-refund[hidden], .hanja-adfree-refund button[hidden] { display:none; }
+.hanja-adfree-refund button {
+  min-height:44px; font:inherit; border:1px solid #b87c6d; color:#79392b;
+  border-radius:.5rem; background:#fffaf5; padding:.45rem .85rem; cursor:pointer;
+}
+.hanja-adfree-refund button:disabled { cursor:wait; opacity:.6; }
+.hanja-adfree-refund [role="status"] { margin:.65rem 0 0; }
+.hanja-adfree-refund [role="status"]:empty { display:none; }
